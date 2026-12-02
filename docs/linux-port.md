@@ -23,3 +23,6 @@ dotnet run --project src/RtlTerminal.Desktop -c Release
 ```
 
 This is a line-oriented shell preview using Avalonia and the Linux PTY helper. It supports command submission, Ctrl+C and basic line direction. It does not yet support direct terminal keystrokes, cell-accurate colors/cursor, dynamic resize, or Codex full-screen rendering. No installer is produced yet.
+
+## Interactive renderer preview
+The desktop now uses a custom drawing surface with ANSI styles, SmartRtl segments, keyboard input, bracketed paste and PTY resize. This is an experimental renderer, not full Codex compatibility. Remaining: visual regression tests, exact bidi cursor mapping across styles, wide glyph positioning, scrollback navigation, mouse reporting, IME validation and real Codex/SSH sessions. Build success alone does not validate these behaviors.
