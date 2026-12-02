@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.9" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.9" />
+    <ProjectReference Include="../RtlTerminal.Linux/RtlTerminal.Linux.csproj" />
+  </ItemGroup>
+  <Target Name="BuildLinuxPty" AfterTargets="Build" Condition="$([MSBuild]::IsOSPlatform('Linux'))">
+    <Exec Command="cc -Wall -Wextra -Werror -O2 &quot;$(MSBuildProjectDirectory)/../RtlTerminal.Linux/native/pty-helper.c&quot; -o &quot;$(TargetDir)rtl-pty&quot; -lutil" />
+  </Target>
+</Project>
