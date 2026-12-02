@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.1.0-alpha.1</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../RtlTerminal/Terminal/TerminalBuffer.cs" Link="TerminalBuffer.cs" />
+    <Compile Include="../RtlTerminal/Terminal/TerminalBuffer.Reflow.cs" Link="TerminalBuffer.Reflow.cs" />
+    <Compile Include="../RtlTerminal/Terminal/SmartRtl.cs" Link="SmartRtl.cs" />
+  </ItemGroup>
+</Project>
