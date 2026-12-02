@@ -7,20 +7,28 @@ public sealed class TerminalSurface : Control
 {
     public const double CellWidth=9, CellHeight=20;
     private TerminalSnapshot? snapshot;
+    private int scrollOffset;
+    private readonly Dictionary<TerminalColor,IBrush> brushes=new();
+    private readonly Dictionary<(TerminalLine,bool,int),IReadOnlyList<RenderSegment>> layouts=new();
+    public TerminalModes Modes=>snapshot?.Modes??default;
+    public void Scroll(int delta){if(snapshot is not {} s||s.Modes.AlternateScreen)return;scrollOffset=Math.Clamp(scrollOffset+delta,0,Math.Max(0,s.ScrollbackCount));InvalidateVisual();}
+    public void FollowTail(){scrollOffset=0;InvalidateVisual();}
+    private IReadOnlyList<RenderSegment> Layout(TerminalLine line,bool grid,int columns){var key=(line,grid,columns);if(layouts.TryGetValue(key,out var result))return result;if(layouts.Count>=512)layouts.Clear();return layouts[key]=RenderLayout.Build(line,grid,columns);}
     public TerminalSurface(){Focusable=true;ClipToBounds=true;}
-    public void Update(TerminalSnapshot value){snapshot=value;InvalidateVisual();}
-    private static IBrush BrushFor(TerminalColor color)=>new SolidColorBrush(Color.FromRgb(color.Red,color.Green,color.Blue));
+    public void Update(TerminalSnapshot value){if(snapshot is {} old && scrollOffset>0)scrollOffset=Math.Clamp(scrollOffset+(int)Math.Clamp(value.ScrollbackStartIndex-old.ScrollbackStartIndex+value.ScrollbackCount-old.ScrollbackCount,0,10000),0,value.ScrollbackCount);if(value.Modes.AlternateScreen)scrollOffset=0;snapshot=value;InvalidateVisual();}
+    private IBrush BrushFor(TerminalColor color){if(brushes.TryGetValue(color,out var b))return b;if(brushes.Count>=512)brushes.Clear();return brushes[color]=new SolidColorBrush(Color.FromRgb(color.Red,color.Green,color.Blue));}
     public override void Render(DrawingContext context)
     {
         base.Render(context);
         context.FillRectangle(BrushFor(TerminalBuffer.DefaultBackground),new Rect(Bounds.Size));
         if(snapshot is not {} s)return;
         int rows=Math.Max(1,(int)(Bounds.Height/CellHeight));
-        int first=Math.Max(0,s.Lines.Count-rows);
+        int first=Math.Max(0,s.Lines.Count-rows-scrollOffset);
+        int last=Math.Min(s.Lines.Count,first+rows);
         bool grid=s.Modes.AlternateScreen||s.PreserveTuiGrid;
-        for(int i=first;i<s.Lines.Count;i++){
+        for(int i=first;i<last;i++){
             double y=(i-first)*CellHeight;
-            foreach(var segment in RenderLayout.Build(s.Lines[i],grid,s.Columns)){
+            foreach(var segment in Layout(s.Lines[i],grid,s.Columns)){
                 var style=segment.Style;
                 var fg=style.Foreground??TerminalBuffer.DefaultForeground;
                 var bg=style.Background??TerminalBuffer.DefaultBackground;
@@ -38,20 +46,9 @@ public sealed class TerminalSurface : Control
                 }
             }
         }
-        if(s.CursorVisible&&s.CursorRow>=first){
+        if(s.CursorVisible&&scrollOffset==0&&s.CursorRow>=first&&s.CursorRow<last){
             var x=s.CursorColumn*CellWidth;
-            if(!grid&&s.CursorRow<s.Lines.Count){
-                var line=s.Lines[s.CursorRow];
-                var segments=RenderLayout.Build(line,false,s.Columns);
-                int logical=0;
-                foreach(var seg in segments){
-                    if(s.CursorColumn>=logical&&s.CursorColumn<logical+seg.Width){
-                        int offset=s.CursorColumn-logical;
-                        x=(seg.Column+(seg.RightToLeft?seg.Width-1-offset:offset))*CellWidth;break;
-                    }
-                    logical+=seg.Width;
-                }
-            }
+            if(s.CursorRow<s.Lines.Count)x=RenderLayout.CursorColumn(Layout(s.Lines[s.CursorRow],grid,s.Columns),s.CursorColumn)*CellWidth;
             context.FillRectangle(Brushes.White,new Rect(x,(s.CursorRow-first)*CellHeight+2,2,CellHeight-4));
         }
     }
