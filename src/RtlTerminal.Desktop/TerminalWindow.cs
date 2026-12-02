@@ -24,8 +24,22 @@ public sealed class TerminalWindow : Window
         Grid.SetRow(surface,1);root.Children.Add(surface);
         Grid.SetRow(status,2);root.Children.Add(status);Content=root;
         surface.KeyDown+=OnKey;
-        surface.TextInput+=async (_,e)=>{if(!string.IsNullOrEmpty(e.Text)){e.Handled=true;await Send(e.Text);}};
-        surface.PointerPressed+=(_,_)=>surface.Focus();
+        surface.TextInput+=async (_,e)=>{if(!string.IsNullOrEmpty(e.Text)){e.Handled=true;surface.FollowTail();await Send(e.Text);}};
+        surface.PointerPressed+=async (_,e)=>{
+            surface.Focus();
+            var point=e.GetCurrentPoint(surface);
+            int button=point.Properties.IsLeftButtonPressed?0:point.Properties.IsMiddleButtonPressed?1:point.Properties.IsRightButtonPressed?2:-1;
+            if(button>=0)await Mouse(button,point.Position,false);
+        };
+        surface.PointerReleased+=async (_,e)=>{
+            int button=e.InitialPressMouseButton switch{MouseButton.Left=>0,MouseButton.Middle=>1,MouseButton.Right=>2,_=>-1};
+            if(button>=0)await Mouse(button,e.GetPosition(surface),true);
+        };
+        surface.PointerWheelChanged+=async (_,e)=>{
+            if(surface.Modes.MouseTrackingMode!=0 && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))await Mouse(e.Delta.Y>0?64:65,e.GetPosition(surface),false);
+            else surface.Scroll(e.Delta.Y>0?3:-3);
+            e.Handled=true;
+        };
         surface.SizeChanged+=async (_,_)=>await Resize();
         Opened+=(_,_)=>Start();
         Closing+=OnClosing;
@@ -59,11 +73,21 @@ public sealed class TerminalWindow : Window
         try{await session.SendAsync(value,lifetime.Token);}
         catch(Exception ex){if(!closing)status.Text=ex.Message;}
     }
+    private async Task Mouse(int button,Point point,bool release)
+    {
+        var mode=surface.Modes;
+        if(mode.MouseTrackingMode==0)return;
+        int x=Math.Clamp((int)(point.X/TerminalSurface.CellWidth)+1,1,columns);
+        int y=Math.Clamp((int)(point.Y/TerminalSurface.CellHeight)+1,1,rows);
+        if(mode.SgrMouse)await Send($"\x1b[<{button};{x};{y}{(release?'m':'M')}");
+        else if(x<=95&&y<=95)await Send("\x1b[M"+(char)(32+(release?3:button))+(char)(32+x)+(char)(32+y));
+    }
     private async void OnKey(object? sender,KeyEventArgs e)
     {
         var ctrl=e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        var mode=buffer.CaptureSnapshot().Modes;
+        var mode=surface.Modes;
+        if(shift&&e.Key is Key.PageUp or Key.PageDown){surface.Scroll(e.Key==Key.PageUp?rows:-rows);e.Handled=true;return;}
         if(ctrl&&shift&&e.Key==Key.V){
             e.Handled=true;
             try{var text=Clipboard is null?null:await Clipboard.GetTextAsync();if(!string.IsNullOrEmpty(text)){text=text.Replace("\x1b","");await Send(mode.BracketedPaste?"\x1b[200~"+text+"\x1b[201~":text);}}
@@ -82,7 +106,7 @@ public sealed class TerminalWindow : Window
                 Key.F5=>"\x1b[15~",Key.F6=>"\x1b[17~",Key.F7=>"\x1b[18~",Key.F8=>"\x1b[19~",
                 Key.F9=>"\x1b[20~",Key.F10=>"\x1b[21~",Key.F11=>"\x1b[23~",Key.F12=>"\x1b[24~",_=>null};
         }
-        if(value is not null){e.Handled=true;await Send(value);}
+        if(value is not null){e.Handled=true;surface.FollowTail();await Send(value);}
     }
     private async Task ReadLoop(LinuxPtySession current)
     {
