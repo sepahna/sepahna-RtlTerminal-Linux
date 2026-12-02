@@ -19,3 +19,9 @@ jobs:
       - run: dotnet run --project tests/RtlTerminal.LinuxTests -c Release -- /tmp/rtl-pty
       - run: dotnet build src/RtlTerminal.Desktop -c Release
       - run: test -x src/RtlTerminal.Desktop/bin/Release/net10.0/rtl-pty
+      - run: bash packaging/linux/build-deb.sh
+      - run: dpkg-deb --info artifacts/linux/*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtlterminal-ubuntu-amd64
+          path: artifacts/linux/*.deb
