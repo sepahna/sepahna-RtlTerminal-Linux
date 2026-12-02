@@ -6,6 +6,7 @@
     <Version>0.1.0-alpha.1</Version>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../RtlTerminal/AppVersion.cs" Link="AppVersion.cs" />
     <Compile Include="../RtlTerminal/Terminal/TerminalBuffer.cs" Link="TerminalBuffer.cs" />
     <Compile Include="../RtlTerminal/Terminal/TerminalBuffer.Reflow.cs" Link="TerminalBuffer.Reflow.cs" />
     <Compile Include="../RtlTerminal/Terminal/SmartRtl.cs" Link="SmartRtl.cs" />
