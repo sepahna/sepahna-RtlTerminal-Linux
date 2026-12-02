@@ -15,3 +15,5 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build src/RtlTerminal.Core -c Release
       - run: dotnet run --project tests/RtlTerminal.BufferTests -c Release
+      - run: cc -Wall -Wextra -Werror -O2 src/RtlTerminal.Linux/native/pty-helper.c -o /tmp/rtl-pty -lutil
+      - run: dotnet run --project tests/RtlTerminal.LinuxTests -c Release -- /tmp/rtl-pty
