@@ -18,7 +18,7 @@ Package: rtlterminal-linux
 Version: 0.1.0~alpha1
 Architecture: amd64
 Maintainer: RtlTerminal Linux contributors
-Depends: libc6, libstdc++6, libgcc-s1, libx11-6, libice6, libsm6, libfontconfig1, libssl3t64 | libssl3, libicu76 | libicu74 | libicu78
+Depends: libc6, libstdc++6, libgcc-s1, libx11-6, libice6, libsm6, libfontconfig1, libssl3t64 | libssl3, libicu74 | libicu76 | libicu77 | libicu78 | libicu79, zlib1g, libxext6, libxrender1, libxi6, libxrandr2
 Description: Experimental Persian and Arabic RTL terminal for Linux
 EOF
 dpkg-deb --root-owner-group --build "$stage" "$out/rtlterminal-linux_0.1.0-alpha1_amd64.deb"
