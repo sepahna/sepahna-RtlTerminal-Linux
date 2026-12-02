@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=RtlTerminal Linux
+Comment=Experimental RTL terminal
+Exec=rtlterminal-linux
+Terminal=false
+Categories=System;TerminalEmulator;
