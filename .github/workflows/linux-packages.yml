@@ -1,0 +1,43 @@
+name: Linux Alpha packages
+on:
+  push:
+    branches: [linux-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: sudo apt-get update && sudo apt-get install -y desktop-file-utils squashfs-tools
+      - run: bash packaging/linux/build-appimage.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtlterminal-appimage-x86_64
+          path: artifacts/linux/*.AppImage
+          if-no-files-found: error
+  arch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in Arch container as unprivileged user
+        run: |
+          docker run --rm -v "$PWD:/checkout:ro" -v "$RUNNER_TEMP:/output" archlinux:base-devel bash -euxc '
+            pacman -Syu --noconfirm --needed git dotnet-sdk gcc libx11 libice libsm fontconfig openssl icu
+            useradd -m builder
+            cp -a /checkout /home/builder/source
+            chown -R builder:builder /home/builder/source
+            runuser -u builder -- bash -lc "cd /home/builder/source && bash packaging/arch/build-local.sh"
+            mkdir -p /output/arch-packages
+            cp /home/builder/source/artifacts/linux/*.pkg.tar.zst /output/arch-packages/
+            pacman -Qip /output/arch-packages/*.pkg.tar.zst
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rtlterminal-arch-x86_64
+          path: ${{ runner.temp }}/arch-packages/*.pkg.tar.zst
+          if-no-files-found: error
