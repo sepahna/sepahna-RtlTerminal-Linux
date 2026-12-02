@@ -13,3 +13,13 @@ dotnet run --project tests/RtlTerminal.BufferTests -c Release
 ```
 
 This branch is not yet a runnable Linux terminal. No Linux release or package has been produced.
+
+## Desktop prototype
+
+On Linux with .NET 10 SDK, C compiler and desktop dependencies, run:
+
+```sh
+dotnet run --project src/RtlTerminal.Desktop -c Release
+```
+
+This is a line-oriented shell preview using Avalonia and the Linux PTY helper. It supports command submission, Ctrl+C and basic line direction. It does not yet support direct terminal keystrokes, cell-accurate colors/cursor, dynamic resize, or Codex full-screen rendering. No installer is produced yet.
