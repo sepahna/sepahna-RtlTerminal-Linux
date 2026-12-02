@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   ubuntu:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -20,7 +20,14 @@ jobs:
       - run: dotnet build src/RtlTerminal.Desktop -c Release
       - run: test -x src/RtlTerminal.Desktop/bin/Release/net10.0/rtl-pty
       - run: bash packaging/linux/build-deb.sh
-      - run: dpkg-deb --info artifacts/linux/*.deb
+      - run: |
+          dpkg-deb --info artifacts/linux/*.deb
+          dpkg-deb -x artifacts/linux/*.deb /tmp/rtl-deb-check
+          test -x /tmp/rtl-deb-check/opt/rtlterminal-linux/rtl-pty
+          test -x /tmp/rtl-deb-check/opt/rtlterminal-linux/RtlTerminal.Desktop
+          sudo apt-get update
+          sudo apt-get install -y "$PWD"/artifacts/linux/*.deb
+          test -x /usr/bin/rtlterminal-linux
       - uses: actions/upload-artifact@v4
         with:
           name: rtlterminal-ubuntu-amd64
