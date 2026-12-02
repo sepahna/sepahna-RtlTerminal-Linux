@@ -1,0 +1,23 @@
+pkgname=rtlterminal-linux
+pkgver=0.1.0alpha1
+pkgrel=1
+pkgdesc='Experimental RTL terminal for Linux'
+arch=('x86_64')
+url='https://github.com/sepahna/sepahna-RtlTerminal-Linux'
+license=('GPL-3.0-only')
+depends=('glibc' 'gcc-libs' 'libx11' 'libice' 'libsm' 'fontconfig' 'openssl' 'icu')
+makedepends=('dotnet-sdk' 'gcc')
+options=('!strip')
+# Build from the repository root using the staging script.
+build() {
+  cd "$srcdir/source"
+  dotnet publish src/RtlTerminal.Desktop -c Release -r linux-x64 --self-contained true -o "$srcdir/publish"
+  cc -Wall -Wextra -Werror -O2 src/RtlTerminal.Linux/native/pty-helper.c -o "$srcdir/publish/rtl-pty" -lutil
+}
+package() {
+  install -d "$pkgdir/opt/rtlterminal-linux" "$pkgdir/usr/bin" "$pkgdir/usr/share/applications" "$pkgdir/usr/share/licenses/$pkgname"
+  cp -a "$srcdir/publish/." "$pkgdir/opt/rtlterminal-linux/"
+  ln -s /opt/rtlterminal-linux/RtlTerminal.Desktop "$pkgdir/usr/bin/rtlterminal-linux"
+  install -m644 "$srcdir/source/packaging/linux/rtlterminal-linux.desktop" "$pkgdir/usr/share/applications/"
+  install -m644 "$srcdir/source/LICENSE" "$srcdir/source/COPYRIGHT.txt" "$pkgdir/usr/share/licenses/$pkgname/"
+}
