@@ -1,104 +1,109 @@
-using System.Text;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using RtlTerminal.Linux;
 namespace RtlTerminal.Desktop;
-
-// Initial line-oriented preview. A cell-based renderer and direct TUI input follow.
 public sealed class TerminalWindow : Window
 {
-    private readonly TerminalBuffer buffer = new(100,30);
-    private readonly StackPanel lines = new() { Spacing = 2 };
-    private readonly ScrollViewer scroll;
-    private readonly TextBox command = new() { Watermark = "Type a command / دستور را وارد کنید" };
-    private readonly TextBlock status = new() { Text = "Starting Bash…" };
-    private readonly CancellationTokenSource lifetime = new();
+    private readonly TerminalBuffer buffer=new(100,30);
+    private readonly TerminalSurface surface=new();
+    private readonly TextBlock status=new(){Text="Starting shell…"};
+    private readonly CancellationTokenSource lifetime=new();
     private LinuxPtySession? session;
     private Task? reader;
     private bool closing;
+    private int columns=100,rows=30;
     public TerminalWindow()
     {
-        Title="RtlTerminal Linux — Alpha preview";
-        Width=1000; Height=680; MinWidth=500; MinHeight=350;
-        var root=new Grid { RowDefinitions=new RowDefinitions("Auto,*,Auto,Auto"), Margin=new Thickness(16) };
-        var header=new TextBlock { Text="RTL TERMINAL  /  LINUX", FontSize=20, FontWeight=FontWeight.Bold, Margin=new Thickness(0,0,0,12) };
-        root.Children.Add(header);
-        scroll=new ScrollViewer { Content=lines, HorizontalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility=Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
-        var panel=new Border { Background=Brush.Parse("#111827"), Padding=new Thickness(12), CornerRadius=new CornerRadius(8), Child=scroll };
-        Grid.SetRow(panel,1); root.Children.Add(panel);
-        var input=new Grid { ColumnDefinitions=new ColumnDefinitions("*,Auto,Auto"), Margin=new Thickness(0,12,0,8) };
-        input.Children.Add(command);
-        var send=new Button { Content="Send", Margin=new Thickness(8,0,0,0) };
-        send.Click+=async (_,_)=>await SendCommand();
-        Grid.SetColumn(send,1); input.Children.Add(send);
-        var interrupt=new Button { Content="Ctrl+C", Margin=new Thickness(8,0,0,0) };
-        interrupt.Click+=async (_,_)=>await SendText("\u0003");
-        Grid.SetColumn(interrupt,2); input.Children.Add(interrupt);
-        Grid.SetRow(input,2);root.Children.Add(input);
-        Grid.SetRow(status,3);root.Children.Add(status);
-        Content=root;
-        command.KeyDown+=async (_,e)=>{if(e.Key==Key.Enter){e.Handled=true;await SendCommand();}};
+        Title="RtlTerminal Linux — interactive preview";
+        Width=1000;Height=680;MinWidth=500;MinHeight=350;
+        var root=new Grid{RowDefinitions=new RowDefinitions("Auto,*,Auto"),Margin=new Thickness(12)};
+        root.Children.Add(new TextBlock{Text="RTL TERMINAL / LINUX",FontSize=20,FontWeight=FontWeight.Bold,Margin=new Thickness(0,0,0,8)});
+        Grid.SetRow(surface,1);root.Children.Add(surface);
+        Grid.SetRow(status,2);root.Children.Add(status);Content=root;
+        surface.KeyDown+=OnKey;
+        surface.TextInput+=async (_,e)=>{if(!string.IsNullOrEmpty(e.Text)){e.Handled=true;await Send(e.Text);}};
+        surface.PointerPressed+=(_,_)=>surface.Focus();
+        surface.SizeChanged+=async (_,_)=>await Resize();
         Opened+=(_,_)=>Start();
         Closing+=OnClosing;
     }
     private void Start()
     {
-        try {
+        try{
             var shell=Environment.GetEnvironmentVariable("SHELL");
             if(string.IsNullOrWhiteSpace(shell)||!File.Exists(shell))shell="/bin/bash";
-            session=new LinuxPtySession(Path.Combine(AppContext.BaseDirectory,"rtl-pty"),shell,new[]{"-i"},100,30);
-            status.Text="Connected · "+shell+" · 100 × 30 · preview";
-            reader=ReadLoop(session);
-            command.Focus();
-        } catch(Exception ex){status.Text=ex.Message;command.IsEnabled=false;}
+            columns=Math.Max(10,(int)(surface.Bounds.Width/TerminalSurface.CellWidth));
+            rows=Math.Max(5,(int)(surface.Bounds.Height/TerminalSurface.CellHeight));
+            buffer.Resize(columns,rows);
+            session=new LinuxPtySession(Path.Combine(AppContext.BaseDirectory,"rtl-pty"),shell,new[]{"-i"},columns,rows);
+            status.Text="Connected · "+shell+" · "+columns+" × "+rows;
+            reader=ReadLoop(session);surface.Focus();
+        }catch(Exception ex){status.Text=ex.Message;}
     }
-    private async Task SendCommand()
-    {
-        var value=command.Text??"";
-        command.Text="";
-        await SendText(value+"\n");
-    }
-    private async Task SendText(string value)
+    private async Task Resize()
     {
         if(session is null||closing)return;
-        try {await session.SendAsync(value,lifetime.Token);}
+        int c=Math.Clamp((int)(surface.Bounds.Width/TerminalSurface.CellWidth),10,500);
+        int r=Math.Clamp((int)(surface.Bounds.Height/TerminalSurface.CellHeight),5,200);
+        if(c==columns&&r==rows)return;
+        columns=c;rows=r;surface.Update(buffer.Resize(c,r));
+        try{await session.ResizeAsync(c,r,lifetime.Token);if(!closing)status.Text="Connected · "+c+" × "+r;}
         catch(Exception ex){if(!closing)status.Text=ex.Message;}
+    }
+    private async Task Send(string value)
+    {
+        if(session is null||closing)return;
+        try{await session.SendAsync(value,lifetime.Token);}
+        catch(Exception ex){if(!closing)status.Text=ex.Message;}
+    }
+    private async void OnKey(object? sender,KeyEventArgs e)
+    {
+        var ctrl=e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var mode=buffer.CaptureSnapshot().Modes;
+        if(ctrl&&shift&&e.Key==Key.V){
+            e.Handled=true;
+            try{var text=Clipboard is null?null:await Clipboard.GetTextAsync();if(!string.IsNullOrEmpty(text)){text=text.Replace("\x1b","");await Send(mode.BracketedPaste?"\x1b[200~"+text+"\x1b[201~":text);}}
+            catch(Exception ex){status.Text=ex.Message;}return;
+        }
+        string? value=null;
+        if(ctrl&&e.Key>=Key.A&&e.Key<=Key.Z)value=((char)(1+(int)e.Key-(int)Key.A)).ToString();
+        else {
+            var prefix=mode.ApplicationCursorKeys?"\x1bO":"\x1b[";
+            value=e.Key switch{
+                Key.Enter=>"\r",Key.Back=>"\x7f",Key.Tab=>shift?"\x1b[Z":"\t",Key.Escape=>"\x1b",
+                Key.Up=>prefix+"A",Key.Down=>prefix+"B",Key.Right=>prefix+"C",Key.Left=>prefix+"D",
+                Key.Home=>"\x1b[H",Key.End=>"\x1b[F",Key.Delete=>"\x1b[3~",Key.Insert=>"\x1b[2~",
+                Key.PageUp=>"\x1b[5~",Key.PageDown=>"\x1b[6~",
+                Key.F1=>"\x1bOP",Key.F2=>"\x1bOQ",Key.F3=>"\x1bOR",Key.F4=>"\x1bOS",
+                Key.F5=>"\x1b[15~",Key.F6=>"\x1b[17~",Key.F7=>"\x1b[18~",Key.F8=>"\x1b[19~",
+                Key.F9=>"\x1b[20~",Key.F10=>"\x1b[21~",Key.F11=>"\x1b[23~",Key.F12=>"\x1b[24~",_=>null};
+        }
+        if(value is not null){e.Handled=true;await Send(value);}
     }
     private async Task ReadLoop(LinuxPtySession current)
     {
-        try {
+        try{
             var chunk=new char[4096];
             while(!lifetime.IsCancellationRequested){
                 int n=await current.ReadAsync(chunk,lifetime.Token).ConfigureAwait(false);
                 if(n==0)break;
                 var snapshot=buffer.Process(new string(chunk,0,n));
                 foreach(var response in snapshot.Responses)await current.SendAsync(response,lifetime.Token).ConfigureAwait(false);
-                await Dispatcher.UIThread.InvokeAsync(()=>Render(snapshot));
+                await Dispatcher.UIThread.InvokeAsync(()=>{if(!closing)surface.Update(snapshot);});
             }
-            if(!closing){int exit=await current.WaitForExitAsync(lifetime.Token);await Dispatcher.UIThread.InvokeAsync(()=>{status.Text="Shell exited: "+exit;command.IsEnabled=false;});}
+            if(!closing){int exit=await current.WaitForExitAsync(lifetime.Token);await Dispatcher.UIThread.InvokeAsync(()=>status.Text="Shell exited: "+exit);}
         }catch(OperationCanceledException){}catch(Exception ex){if(!closing)await Dispatcher.UIThread.InvokeAsync(()=>status.Text=ex.Message);}
     }
-    private void Render(TerminalSnapshot snapshot)
-    {
-        if(closing)return;
-        lines.Children.Clear();
-        foreach(var line in snapshot.Lines.TakeLast(500)){
-            var text=line.Text;
-            var rtl=text.EnumerateRunes().FirstOrDefault(r=>System.Text.Rune.IsLetter(r)).Value is >=0x0590 and <=0x08ff;
-            lines.Children.Add(new TextBlock { Text=text.Length==0?" ":text, FontFamily=new FontFamily("monospace"), FontSize=15, Foreground=Brushes.White, FlowDirection=rtl?FlowDirection.RightToLeft:FlowDirection.LeftToRight, TextAlignment=rtl?TextAlignment.Right:TextAlignment.Left });
-        }
-        scroll.ScrollToEnd();
-    }
-    private async void OnClosing(object? sender, WindowClosingEventArgs e)
+    private async void OnClosing(object? sender,WindowClosingEventArgs e)
     {
         if(closing)return;
         e.Cancel=true;closing=true;lifetime.Cancel();
-        try {if(reader is not null)await reader;if(session is not null)await session.DisposeAsync();}
+        try{if(reader is not null)await reader;if(session is not null)await session.DisposeAsync();}
         catch(Exception ex){System.Diagnostics.Debug.WriteLine(ex);}
-        finally {lifetime.Dispose();Close();}
+        finally{lifetime.Dispose();Close();}
     }
 }
