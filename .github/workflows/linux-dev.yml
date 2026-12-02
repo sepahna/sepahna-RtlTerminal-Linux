@@ -1,0 +1,17 @@
+name: Linux core validation
+on:
+  push:
+    branches: [linux-dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build src/RtlTerminal.Core -c Release
+      - run: dotnet run --project tests/RtlTerminal.BufferTests -c Release
